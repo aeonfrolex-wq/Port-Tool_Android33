@@ -320,7 +320,7 @@ public partial class MainView : UserControl
 
     private void OnShowMesh(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button btn && btn.Tag is string meshName)
+        if (sender is Avalonia.Controls.Button btn && btn.Tag is string meshName)
             _ = SourcePreviewAsync(meshName);
     }
 
