@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="PortIT.Mobile.MainView"
+             Background="#121216">
+  <Grid RowDefinitions="Auto,*,Auto" Margin="14">
+    <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,12">
+      <TextBlock Text="PortIT Android" FontSize="22" FontWeight="Bold" Foreground="#FF4B6E" />
+      <TextBlock Text="WWE 2K / AEW  →  SvR 2011 (Native C# Engine)" FontSize="12" Foreground="#AAAAAA" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1">
+      <StackPanel Spacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="SvR 2011 Game Folder (contains pac/ch)" FontSize="12" Foreground="#CCCCCC" />
+          <TextBox x:Name="GameBox" Text="/storage/emulated/0/Download/SvR2011" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <TextBlock Text="Source Wrestler / Mods Folder" FontSize="12" Foreground="#CCCCCC" />
+          <TextBox x:Name="SourceBox" Text="/storage/emulated/0/Download/2KMods" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <TextBlock Text="Output Folder" FontSize="12" Foreground="#CCCCCC" />
+          <TextBox x:Name="OutBox" Text="/storage/emulated/0/Download/PortIT_Output" />
+        </StackPanel>
+
+        <StackPanel Spacing="4">
+          <TextBlock Text="Engine Request JSON" FontSize="12" Foreground="#CCCCCC" />
+          <TextBox x:Name="RequestBox" AcceptsReturn="True" Height="110" FontFamily="monospace" FontSize="12"
+                   Text="{}{&quot;command&quot;:&quot;stars&quot;}" />
+        </StackPanel>
+
+        <Grid ColumnDefinitions="*,10,*">
+          <Button x:Name="RunButton" Grid.Column="0" Content="Run Engine" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" Background="#D9385A" Foreground="White" Padding="0,12" />
+          <Button x:Name="CancelButton" Grid.Column="2" Content="Cancel" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" IsEnabled="False" Padding="0,12" />
+        </Grid>
+
+        <StackPanel Spacing="4">
+          <TextBlock Text="Engine Log &amp; Response" FontSize="12" Foreground="#CCCCCC" />
+          <Border Background="#1B1B22" CornerRadius="6" Padding="10" MinHeight="180">
+            <TextBlock x:Name="LogText" FontFamily="monospace" FontSize="11" TextWrapping="Wrap"
+                       Foreground="#E0E0E0" Text="Ready. Grant All Files Access when prompted." />
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+
+    <ProgressBar Grid.Row="2" x:Name="BusyBar" IsIndeterminate="True" IsVisible="False" Height="4" Margin="0,10,0,0" />
+  </Grid>
+</UserControl>
