@@ -1,0 +1,49 @@
+name: Build PortIT Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'app/PortIT.Android/**'
+      - 'app/EngineNet/**'
+      - '.github/workflows/build-android.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Android workload
+        run: dotnet workload install android
+
+      - name: Generate signing keystore
+        run: |
+          keytool -genkeypair -v -keystore portit.keystore -alias portit \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass portit123 -keypass portit123 \
+            -dname "CN=PortIT, OU=Modding, O=PortIT, L=Local, S=Local, C=IN"
+
+      - name: Publish Signed APK
+        run: |
+          dotnet publish app/PortIT.Android/PortIT.Android.csproj \
+            -f net10.0-android \
+            -c Release \
+            -p:AndroidPackageFormat=apk \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore=$GITHUB_WORKSPACE/portit.keystore \
+            -p:AndroidSigningKeyAlias=portit \
+            -p:AndroidSigningKeyPass=portit123 \
+            -p:AndroidSigningStorePass=portit123
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PortIT-Android-APK
+          path: app/PortIT.Android/bin/Release/net10.0-android/*-Signed.apk
