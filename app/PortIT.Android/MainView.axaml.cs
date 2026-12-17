@@ -438,13 +438,15 @@ public partial class MainView : UserControl
         PreviewTitle.Text = title;
     }
 
-    private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
+        private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
     {
+        string json = req.ToJsonString();
         var result = await Task.Run(() =>
         {
             var worker = new PortIT.Engine.Worker(progress, ct);
-            return worker.Run(req);
+            return worker.Run(JsonNode.Parse(json)!.AsObject());
         }, CancellationToken.None);
+
 
         ct.ThrowIfCancellationRequested();
         if (result["ok"]?.GetValue<bool>() != true)
