@@ -483,7 +483,7 @@ public partial class MainView : UserControl
             Status("SvR game folder must contain pac/ch/ch104.pac (stock templates).");
             ReportText.Text = "ERROR: Could not find pac/ch/ch104.pac inside:" + Environment.NewLine + game;
             return;
-                    }
+        }
 
         SaveSetting("game", game);
         SaveSetting("out", outDir);
@@ -529,9 +529,9 @@ public partial class MainView : UserControl
         {
             var res = await RunEngineAsync(req, line =>
             {
-                logBuf.AppendLine(line);
                 Dispatcher.UIThread.Post(() =>
                 {
+                    logBuf.AppendLine(line);
                     ReportText.Text = logBuf.ToString();
                     Status(line);
                 });
@@ -593,7 +593,6 @@ public partial class MainView : UserControl
     }
 
     private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
-        private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
     {
         string json = req.ToJsonString();
         string logFile = "/storage/emulated/0/Download/PortIT_last_log.txt";
@@ -726,5 +725,3 @@ public partial class MainView : UserControl
         catch { }
     }
 }
-
-   
