@@ -595,11 +595,35 @@ public partial class MainView : UserControl
     private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
     {
         string json = req.ToJsonString();
-        var result = await Task.Run(() =>
+        string logFile = "/storage/emulated/0/Download/PortIT_last_log.txt";
+        try { System.IO.File.WriteAllText(logFile, "Started: " + DateTime.Now + Environment.NewLine); } catch { }
+
+        Action<string> safeLog = line =>
         {
-            var worker = new PortIT.Engine.Worker(progress, ct);
-            return worker.Run(JsonNode.Parse(json)!.AsObject());
-        }, CancellationToken.None);
+            try { System.IO.File.AppendAllText(logFile, line + Environment.NewLine); } catch { }
+            progress?.Invoke(line);
+        };
+
+        var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                var worker = new PortIT.Engine.Worker(safeLog, ct);
+                var res = worker.Run(JsonNode.Parse(json)!.AsObject());
+                tcs.TrySetResult(res);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        }, 8 * 1024 * 1024)
+        { IsBackground = true };
+
+        thread.Start();
+        var result = await tcs.Task;
 
         ct.ThrowIfCancellationRequested();
         if (result["ok"]?.GetValue<bool>() != true)
