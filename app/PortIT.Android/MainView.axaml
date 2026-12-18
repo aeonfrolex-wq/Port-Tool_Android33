@@ -74,8 +74,16 @@
 
       <!-- TAB 2: PREVIEW & MESHES -->
       <TabItem Header="2. Preview">
-        <Grid RowDefinitions="240,Auto,*" Margin="8,10,8,8">
-          <Border Grid.Row="0" Background="#181820" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8">
+        <Grid RowDefinitions="Auto,230,Auto,*" Margin="8,10,8,8">
+
+          <!-- Ring vs Entrance Switcher (shown when an entrance outfit is enabled) -->
+          <StackPanel Grid.Row="0" x:Name="OutfitBar" Orientation="Horizontal" Spacing="8"
+                      Margin="0,0,0,8" IsVisible="False">
+            <ToggleButton x:Name="OutfitRing" Content="Ring Attire" IsChecked="True" Padding="12,6" />
+            <ToggleButton x:Name="OutfitEntrance" Content="Entrance Outfit" Padding="12,6" />
+          </StackPanel>
+
+          <Border Grid.Row="1" Background="#181820" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8">
             <Grid>
               <Image x:Name="PreviewImage" Stretch="Uniform" Margin="6" />
               <TextBlock x:Name="PreviewEmpty" Text="Pick a wrestler in Tab 1 to load its preview and meshes."
@@ -86,12 +94,12 @@
             </Grid>
           </Border>
 
-          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
-            <TextBlock x:Name="MeshCountText" Text="Meshes: 0" VerticalAlignment="Center" FontSize="12" Foreground="#BBBBCC" />
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+            <TextBlock x:Name="MeshCountText" Text="Ring Meshes: 0" VerticalAlignment="Center" FontSize="12" Foreground="#BBBBCC" />
             <Button Grid.Column="1" x:Name="RefreshPreviewButton" Content="Update Preview" IsEnabled="False" Padding="12,6" />
           </Grid>
 
-          <ListBox Grid.Row="2" x:Name="MeshList" Background="#181820" CornerRadius="6">
+          <ListBox Grid.Row="3" x:Name="MeshList" Background="#181820" CornerRadius="6">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <Border Padding="6,5" BorderBrush="#262632" BorderThickness="0,0,0,1">
@@ -121,10 +129,18 @@
               <TextBlock x:Name="ChosenText" Text="No wrestler selected." FontWeight="SemiBold" Foreground="#FF8DA1" TextWrapping="Wrap" />
             </Border>
 
-            <!-- Attire -->
+            <!-- Ring Attire -->
             <StackPanel Spacing="4">
-              <TextBlock Text="Attire" FontSize="12" Foreground="#CCCCCC" />
+              <TextBlock Text="Ring Attire" FontSize="12" Foreground="#CCCCCC" />
               <ComboBox x:Name="AttireBox" HorizontalAlignment="Stretch" />
+            </StackPanel>
+
+            <!-- Entrance Outfit -->
+            <StackPanel Spacing="4">
+              <TextBlock Text="Entrance Outfit" FontSize="12" Foreground="#CCCCCC" />
+              <ComboBox x:Name="EntranceBox" HorizontalAlignment="Stretch" />
+              <TextBlock Text="Tip: pick 'Same attire (all gear)' and untick coat/hood on Ring Attire in Tab 2."
+                         FontSize="11" Foreground="#888896" TextWrapping="Wrap" />
             </StackPanel>
 
             <!-- Body Gender -->
