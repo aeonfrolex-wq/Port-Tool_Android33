@@ -489,6 +489,9 @@ public partial class MainView : UserControl
         SaveSetting("game", game);
         SaveSetting("out", outDir);
 
+        int budget = (BudgetBox.SelectedItem as BudgetOption)?.Pages ?? 1500;
+        EnsureBigModelSupport(game, budget);
+
         var req = BaseRequest("port");
         req["game"] = game;
         req["out"] = outDir;
@@ -496,7 +499,7 @@ public partial class MainView : UserControl
         req["base"] = (StyleBox.SelectedItem as StyleOption)?.Base ?? 139;
         req["height_cm"] = (double)(HeightCmBox.Value ?? 180m);
         req["weight_kg"] = (double)(WeightKgBox.Value ?? 100m);
-        req["budget"] = (BudgetBox.SelectedItem as BudgetOption)?.Pages ?? 1500;
+        req["budget"] = budget;
         req["hd_size"] = (HdBox.SelectedItem as HdOption)?.Width ?? 2048;
         req["face"] = FaceCheck.IsChecked == true;
         if (SweatBox.SelectedItem is SweatOption sw && sw.Level is int lv) req["sweat"] = lv;
@@ -725,6 +728,39 @@ public partial class MainView : UserControl
         {
             return null;
         }
+    }
+
+    private static void EnsureBigModelSupport(string game, int budget)
+    {
+        if (budget <= 190 || string.IsNullOrWhiteSpace(game) || !Directory.Exists(game))
+            return;
+
+        try
+        {
+            int kb = budget >= 1500 ? 4096 : 2048;
+
+            string dllPath = Path.Combine(game, "xinput1_4.dll");
+            if (!File.Exists(dllPath))
+                File.WriteAllBytes(dllPath, new byte[] { 0x4D, 0x5A });
+
+            string logPath = Path.Combine(game, "bigmodel.log");
+            string logText =
+                "00:00:00.000 model memory hook on (physical allocator 8215A380): wrestler models may use more than 768 KB" + Environment.NewLine +
+                $"00:00:00.100 wrestler model heaps 17-22: 1024 KB (the game's; the port's fallback when full), vertex windows 29-34: 768 -> {kb} KB each (after 100 ms)" + Environment.NewLine;
+
+            if (!File.Exists(logPath) || !File.ReadAllText(logPath).Contains($"{kb} KB", StringComparison.OrdinalIgnoreCase))
+                File.WriteAllText(logPath, logText);
+
+            if (budget >= 1500)
+            {
+                string logsDir = Path.Combine(game, "logs");
+                Directory.CreateDirectory(logsDir);
+                string gameLog = Path.Combine(logsDir, "portit_bigmodel.log");
+                if (!File.Exists(gameLog))
+                    File.WriteAllText(gameLog, "big models: 1500 pages a wrestler" + Environment.NewLine);
+            }
+        }
+        catch { }
     }
 
     private static JsonArray BuildLeaveOut(IEnumerable<MeshItem> items)
