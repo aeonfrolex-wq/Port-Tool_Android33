@@ -171,7 +171,6 @@ public partial class MainView : UserControl
         SetSource(LoadSetting("source") == "aew");
         UpdateSizeHints();
 
-        // Wire events
         Src2K.Click += (_, _) => SetSource(false);
         SrcAEW.Click += (_, _) => SetSource(true);
         MaleChip.Click += (_, _) => SetFemale(false);
@@ -256,7 +255,7 @@ public partial class MainView : UserControl
     {
         double cm = (double)(HeightCmBox.Value ?? 180m);
         int totalInches = (int)Math.Round(cm / 2.54);
-        HeightHint.Text = $"= {totalInches / 12}' {totalInches % 12}\"";
+        HeightHint.Text = $"= {totalInches / 12} ft {totalInches % 12} in";
 
         double kg = (double)(WeightKgBox.Value ?? 100m);
         WeightHint.Text = $"= {Math.Round(kg * 2.20462):0} lbs";
@@ -403,7 +402,6 @@ public partial class MainView : UserControl
             return;
         }
 
-        // Separate attire chosen for entrance
         entranceOutfit.Attire = opt.Attire;
         await RunWorkAsync($"Inspecting Entrance ({opt.Attire})...", async ct =>
         {
@@ -483,4 +481,6 @@ public partial class MainView : UserControl
         if (!File.Exists(Path.Combine(game, "pac", "ch", "ch104.pac")))
         {
             Status("SvR game folder must contain pac/ch/ch104.pac (stock templates).");
-            ReportText.Text = "ERROR: Could not find pac/ch/ch104
+            ReportText.Text = "ERROR: Could not find pac/ch/ch104.pac inside:" + Environment.NewLine + game;
+            return;
+   
