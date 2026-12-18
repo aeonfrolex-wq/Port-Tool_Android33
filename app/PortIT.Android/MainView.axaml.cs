@@ -483,4 +483,223 @@ public partial class MainView : UserControl
             Status("SvR game folder must contain pac/ch/ch104.pac (stock templates).");
             ReportText.Text = "ERROR: Could not find pac/ch/ch104.pac inside:" + Environment.NewLine + game;
             return;
+                    }
+
+        SaveSetting("game", game);
+        SaveSetting("out", outDir);
+
+        var req = BaseRequest("port");
+        req["game"] = game;
+        req["out"] = outDir;
+        req["female"] = FemaleChip.IsChecked == true;
+        req["base"] = (StyleBox.SelectedItem as StyleOption)?.Base ?? 139;
+        req["height_cm"] = (double)(HeightCmBox.Value ?? 180m);
+        req["weight_kg"] = (double)(WeightKgBox.Value ?? 100m);
+        req["budget"] = (BudgetBox.SelectedItem as BudgetOption)?.Pages ?? 1500;
+        req["hd_size"] = (HdBox.SelectedItem as HdOption)?.Width ?? 4096;
+        req["face"] = FaceCheck.IsChecked == true;
+        if (SweatBox.SelectedItem is SweatOption sw && sw.Level is int lv) req["sweat"] = lv;
+
+        var hair = HairBox.SelectedItem as HairOption;
+        req["moving_hair"] = hair?.Feel != null;
+        if (hair?.Feel != null) req["hair_feel"] = hair.Feel;
+
+        req["mod_id"] = (ModIdBox.Text ?? "").Trim();
+        req["mod_name"] = (ModNameBox.Text ?? "").Trim();
+
+        req["leave_out"] = ToJsonArray(ringOutfit.Meshes.Where(m => m.CanRemove && !m.Variant && !m.Keep).Select(m => m.Name));
+        req["use"] = ToJsonArray(ringOutfit.Meshes.Where(m => m.Variant && m.Keep).Select(m => m.Material));
+
+        if (SelectedEntrance is EntranceOption ent && ent.Mode != "none")
+        {
+            var entObj = new JsonObject
+            {
+                ["leave_out"] = ToJsonArray(entranceOutfit.Meshes.Where(m => m.CanRemove && !m.Variant && !m.Keep).Select(m => m.Name)),
+                ["use"] = ToJsonArray(entranceOutfit.Meshes.Where(m => m.Variant && m.Keep).Select(m => m.Material)),
+            };
+            if (ent.Mode == "attire" && !string.IsNullOrEmpty(ent.Attire))
+                entObj["attire"] = ent.Attire;
+            req["entrance"] = entObj;
+        }
+
+        var logBuf = new StringBuilder();
+        ReportText.Text = $"Starting port for {chosen.Name}..." + Environment.NewLine;
+
+        await RunWorkAsync($"Porting {chosen.Name}...", async ct =>
+        {
+            var res = await RunEngineAsync(req, line =>
+            {
+                logBuf.AppendLine(line);
+                Dispatcher.UIThread.Post(() =>
+                {
+                    ReportText.Text = logBuf.ToString();
+                    Status(line);
+                });
+            }, ct);
+
+            lastModDir = res["out"]?.GetValue<string>();
+            InstallButton.IsEnabled = !string.IsNullOrEmpty(lastModDir);
+
+            var lines = res["report"] is JsonArray rep
+                ? rep.Select(x => "• " + x?.GetValue<string>()).ToList()
+                : new List<string>();
+            ReportText.Text = string.Join(Environment.NewLine, lines);
+
+            if (res["preview"]?.GetValue<string>() is string pv)
+            {
+                ringOutfit.PreviewPath = pv;
+                ringOutfit.PreviewLabel = $"{chosen.Name} (Ported Ring)";
+            }
+            if (res["entrance_preview"]?.GetValue<string>() is string epv)
+            {
+                entranceOutfit.PreviewPath = epv;
+                entranceOutfit.PreviewLabel = $"{chosen.Name} (Ported Entrance)";
+            }
+            SetViewingOutfit(viewingEntrance);
+
+            Status($"Port complete: {lastModDir}");
+        });
+    }
+
+    private async Task InstallAsync()
+    {
+        if (string.IsNullOrEmpty(lastModDir)) return;
+        string game = GameBox.Text?.Trim().Trim('"') ?? "";
+        string modId = Path.GetFileName(lastModDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+
+        await RunWorkAsync("Installing mod to game folder...", async ct =>
+        {
+            var req = new JsonObject
+            {
+                ["command"] = "install",
+                ["mod_dir"] = lastModDir,
+                ["game"] = game,
+                ["mod_id"] = modId,
+            };
+            var res = await RunEngineAsync(req, null, ct);
+            string installed = res["installed"]?.GetValue<string>() ?? "";
+            ReportText.Text += Environment.NewLine + Environment.NewLine + "INSTALLED TO:" + Environment.NewLine + installed;
+            Status("Installed: " + installed);
+        });
+    }
+
+    private void ShowPreview(string? path, string title)
+    {
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+        using var fs = File.OpenRead(path);
+        PreviewImage.Source = new Avalonia.Media.Imaging.Bitmap(fs);
+        PreviewEmpty.IsVisible = false;
+        PreviewTitle.Text = title;
+    }
+
+    private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
+    {
+        string json = req.ToJsonString();
+        var result = await Task.Run(() =>
+        {
+            var worker = new PortIT.Engine.Worker(progress, ct);
+            return worker.Run(JsonNode.Parse(json)!.AsObject());
+        }, CancellationToken.None);
+
+        ct.ThrowIfCancellationRequested();
+        if (result["ok"]?.GetValue<bool>() != true)
+            throw new InvalidOperationException(result["error"]?.GetValue<string>() ?? "Engine error.");
+        return result;
+    }
+
+    private async Task RunWorkAsync(string status, Func<CancellationToken, Task> job)
+    {
+        cts?.Cancel();
+        cts?.Dispose();
+        var mine = cts = new CancellationTokenSource();
+        BusyBar.IsVisible = true;
+        CancelButton.IsEnabled = true;
+        Status(status);
+
+        try
+        {
+            await job(mine.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Status("Cancelled.");
+        }
+        catch (Exception ex)
+        {
+            string firstLine = ex.Message.Split(new[] { (char)13, (char)10 }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? ex.Message;
+            Status("Error: " + firstLine);
+            ReportText.Text = "ERROR:" + Environment.NewLine + ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(cts, mine))
+            {
+                BusyBar.IsVisible = false;
+                CancelButton.IsEnabled = false;
+            }
+        }
+    }
+
+    private async Task<string?> PickFolderAsync(string title)
+    {
+        try
+        {
+            var top = TopLevel.GetTopLevel(this);
+            if (top?.StorageProvider == null) return null;
+            var picked = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = false,
+            });
+            if (picked.Count == 0) return null;
+
+            string? local = picked[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(local) && Directory.Exists(local))
+                return local.TrimEnd('/');
+
+            string raw = Uri.UnescapeDataString(picked[0].Path.ToString());
+            int idx = raw.IndexOf("primary:", StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0)
+            {
+                string rel = raw[(idx + "primary:".Length)..].TrimStart('/');
+                return "/storage/emulated/0/" + rel;
+            }
+            return local;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static JsonArray ToJsonArray(IEnumerable<string> items)
+    {
+        var arr = new JsonArray();
+        foreach (var item in items) arr.Add(item);
+        return arr;
+    }
+
+    private void Status(string text) => StatusText.Text = text;
+
+    private static string? LoadSetting(string key)
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(SettingsPath))?.GetValueOrDefault(key); }
+        catch { return null; }
+    }
+
+    private static void SaveSetting(string key, string value)
+    {
+        try
+        {
+            Dictionary<string, string> d;
+            try { d = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(SettingsPath)) ?? new(); }
+            catch { d = new(); }
+            d[key] = value;
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(d));
+        }
+        catch { }
+    }
+}
+
    
