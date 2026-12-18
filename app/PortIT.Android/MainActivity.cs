@@ -3,6 +3,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Provider;
+using Android.Views;
 using Avalonia;
 using Avalonia.Android;
 
@@ -24,7 +25,24 @@ public class MainActivity : AvaloniaMainActivity<App>
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            WriteCrashLog("UnhandledException", e.ExceptionObject?.ToString() ?? "Unknown");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+            WriteCrashLog("UnobservedTaskException", e.Exception.ToString());
+
         RequestStorageAccess();
+    }
+
+    private static void WriteCrashLog(string kind, string text)
+    {
+        try
+        {
+            string path = "/storage/emulated/0/Download/PortIT_crash_log.txt";
+            System.IO.File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss}] {kind}:{System.Environment.NewLine}{text}{System.Environment.NewLine}");
+        }
+        catch { }
     }
 
     private void RequestStorageAccess()
