@@ -5,6 +5,7 @@
   <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
   <application
       android:label="PortIT"
+      android:largeHeap="true"
       android:requestLegacyExternalStorage="true"
       android:usesCleartextTraffic="true" />
 </manifest>
