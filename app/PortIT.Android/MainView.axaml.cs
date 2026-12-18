@@ -593,6 +593,7 @@ public partial class MainView : UserControl
     }
 
     private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
+        private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
     {
         string json = req.ToJsonString();
         string logFile = "/storage/emulated/0/Download/PortIT_last_log.txt";
