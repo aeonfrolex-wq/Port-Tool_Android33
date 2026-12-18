@@ -111,6 +111,7 @@ public partial class MainView : UserControl
     private readonly ObservableCollection<WrestlerItem> shownWrestlers = new();
     private readonly OutfitState ringOutfit = new();
     private readonly OutfitState entranceOutfit = new();
+    private readonly SemaphoreSlim engineLock = new(1, 1);
 
     private WrestlerItem? chosen;
     private string? lastModDir;
@@ -146,7 +147,7 @@ public partial class MainView : UserControl
             new HdOption("4K - 4096 x 2048 (~22 MB)", 4096),
             new HdOption("8K - 8192 x 4096 (~90 MB)", 8192),
         };
-        HdBox.SelectedIndex = int.TryParse(LoadSetting("hdsize"), out int hd) && hd is >= 0 and <= 2 ? hd : 1;
+        HdBox.SelectedIndex = int.TryParse(LoadSetting("hdsize"), out int hd) && hd is >= 0 and <= 2 ? hd : 0;
 
         SweatBox.ItemsSource = new[]
         {
@@ -496,7 +497,7 @@ public partial class MainView : UserControl
         req["height_cm"] = (double)(HeightCmBox.Value ?? 180m);
         req["weight_kg"] = (double)(WeightKgBox.Value ?? 100m);
         req["budget"] = (BudgetBox.SelectedItem as BudgetOption)?.Pages ?? 1500;
-        req["hd_size"] = (HdBox.SelectedItem as HdOption)?.Width ?? 4096;
+        req["hd_size"] = (HdBox.SelectedItem as HdOption)?.Width ?? 2048;
         req["face"] = FaceCheck.IsChecked == true;
         if (SweatBox.SelectedItem is SweatOption sw && sw.Level is int lv) req["sweat"] = lv;
 
@@ -586,49 +587,69 @@ public partial class MainView : UserControl
     private void ShowPreview(string? path, string title)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
-        using var fs = File.OpenRead(path);
-        PreviewImage.Source = new Avalonia.Media.Imaging.Bitmap(fs);
-        PreviewEmpty.IsVisible = false;
-        PreviewTitle.Text = title;
+        try
+        {
+            var old = PreviewImage.Source as IDisposable;
+            PreviewImage.Source = null;
+            old?.Dispose();
+
+            using var fs = File.OpenRead(path);
+            PreviewImage.Source = new Avalonia.Media.Imaging.Bitmap(fs);
+            PreviewEmpty.IsVisible = false;
+            PreviewTitle.Text = title;
+        }
+        catch (Exception ex)
+        {
+            Status("Preview error: " + ex.Message);
+        }
     }
 
     private async Task<JsonObject> RunEngineAsync(JsonObject req, Action<string>? progress, CancellationToken ct)
     {
-        string json = req.ToJsonString();
-        string logFile = "/storage/emulated/0/Download/PortIT_last_log.txt";
-        try { System.IO.File.WriteAllText(logFile, "Started: " + DateTime.Now + Environment.NewLine); } catch { }
-
-        Action<string> safeLog = line =>
+        await engineLock.WaitAsync(ct);
+        try
         {
-            try { System.IO.File.AppendAllText(logFile, line + Environment.NewLine); } catch { }
-            progress?.Invoke(line);
-        };
+            string json = req.ToJsonString();
+            string logFile = "/storage/emulated/0/Download/PortIT_last_log.txt";
+            try { System.IO.File.WriteAllText(logFile, "Started: " + DateTime.Now + Environment.NewLine); } catch { }
 
-        var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var thread = new System.Threading.Thread(() =>
+            Action<string> safeLog = line =>
+            {
+                try { System.IO.File.AppendAllText(logFile, line + Environment.NewLine); } catch { }
+                progress?.Invoke(line);
+            };
+
+            var tcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    var worker = new PortIT.Engine.Worker(safeLog, ct);
+                    var res = worker.Run(JsonNode.Parse(json)!.AsObject());
+                    tcs.TrySetResult(res);
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            }, 8 * 1024 * 1024)
+            { IsBackground = true };
+
+            thread.Start();
+            var result = await tcs.Task;
+
+            ct.ThrowIfCancellationRequested();
+            if (result["ok"]?.GetValue<bool>() != true)
+                throw new InvalidOperationException(result["error"]?.GetValue<string>() ?? "Engine error.");
+            return result;
+        }
+        finally
         {
-            try
-            {
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                var worker = new PortIT.Engine.Worker(safeLog, ct);
-                var res = worker.Run(JsonNode.Parse(json)!.AsObject());
-                tcs.TrySetResult(res);
-            }
-            catch (Exception ex)
-            {
-                tcs.TrySetException(ex);
-            }
-        }, 8 * 1024 * 1024)
-        { IsBackground = true };
-
-        thread.Start();
-        var result = await tcs.Task;
-
-        ct.ThrowIfCancellationRequested();
-        if (result["ok"]?.GetValue<bool>() != true)
-            throw new InvalidOperationException(result["error"]?.GetValue<string>() ?? "Engine error.");
-        return result;
+            engineLock.Release();
+            GC.Collect();
+        }
     }
 
     private async Task RunWorkAsync(string status, Func<CancellationToken, Task> job)
@@ -638,6 +659,11 @@ public partial class MainView : UserControl
         var mine = cts = new CancellationTokenSource();
         BusyBar.IsVisible = true;
         CancelButton.IsEnabled = true;
+        WrestlerList.IsEnabled = false;
+        AttireBox.IsEnabled = false;
+        EntranceBox.IsEnabled = false;
+        LoadButton.IsEnabled = false;
+        PortButton.IsEnabled = false;
         Status(status);
 
         try
@@ -660,6 +686,11 @@ public partial class MainView : UserControl
             {
                 BusyBar.IsVisible = false;
                 CancelButton.IsEnabled = false;
+                WrestlerList.IsEnabled = true;
+                AttireBox.IsEnabled = true;
+                EntranceBox.IsEnabled = true;
+                LoadButton.IsEnabled = true;
+                PortButton.IsEnabled = chosen != null;
             }
         }
     }
@@ -698,21 +729,25 @@ public partial class MainView : UserControl
 
     private static JsonArray BuildLeaveOut(IEnumerable<MeshItem> items)
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        void AddVariants(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return;
+            string s = raw.Trim();
+            names.Add(s);
+            string cap = char.ToUpperInvariant(s[0]) + s[1..];
+            names.Add(cap);
+            if (!s.StartsWith("M_", StringComparison.OrdinalIgnoreCase))
+            {
+                names.Add("M_" + s);
+                names.Add("M_" + cap);
+            }
+        }
+
         foreach (var m in items.Where(m => m.CanRemove && !m.Variant && !m.Keep))
         {
-            if (!string.IsNullOrWhiteSpace(m.Name))
-            {
-                names.Add(m.Name);
-                if (!m.Name.StartsWith("M_", StringComparison.OrdinalIgnoreCase))
-                    names.Add("M_" + m.Name);
-            }
-            if (!string.IsNullOrWhiteSpace(m.Material))
-            {
-                names.Add(m.Material);
-                if (!m.Material.StartsWith("M_", StringComparison.OrdinalIgnoreCase))
-                    names.Add("M_" + m.Material);
-            }
+            AddVariants(m.Name);
+            AddVariants(m.Material);
         }
         return ToJsonArray(names);
     }
