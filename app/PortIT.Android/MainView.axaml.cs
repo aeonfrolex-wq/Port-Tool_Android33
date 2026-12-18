@@ -459,7 +459,7 @@ public partial class MainView : UserControl
         await RunWorkAsync(highlight == null ? $"Updating {tag} preview..." : $"Highlighting {highlight}...", async ct =>
         {
             var req = BaseRequest("source_preview", attireOverride);
-            req["leave_out"] = ToJsonArray(active.Meshes.Where(m => m.CanRemove && !m.Variant && !m.Keep).Select(m => m.Name));
+            req["leave_out"] = BuildLeaveOut(active.Meshes);
             req["use"] = ToJsonArray(active.Meshes.Where(m => m.Variant && m.Keep).Select(m => m.Material));
             if (!string.IsNullOrEmpty(highlight)) req["highlight"] = highlight;
 
@@ -507,14 +507,14 @@ public partial class MainView : UserControl
         req["mod_id"] = (ModIdBox.Text ?? "").Trim();
         req["mod_name"] = (ModNameBox.Text ?? "").Trim();
 
-        req["leave_out"] = ToJsonArray(ringOutfit.Meshes.Where(m => m.CanRemove && !m.Variant && !m.Keep).Select(m => m.Name));
+        req["leave_out"] = BuildLeaveOut(ringOutfit.Meshes);
         req["use"] = ToJsonArray(ringOutfit.Meshes.Where(m => m.Variant && m.Keep).Select(m => m.Material));
 
         if (SelectedEntrance is EntranceOption ent && ent.Mode != "none")
         {
             var entObj = new JsonObject
             {
-                ["leave_out"] = ToJsonArray(entranceOutfit.Meshes.Where(m => m.CanRemove && !m.Variant && !m.Keep).Select(m => m.Name)),
+                ["leave_out"] = BuildLeaveOut(entranceOutfit.Meshes),
                 ["use"] = ToJsonArray(entranceOutfit.Meshes.Where(m => m.Variant && m.Keep).Select(m => m.Material)),
             };
             if (ent.Mode == "attire" && !string.IsNullOrEmpty(ent.Attire))
@@ -694,6 +694,27 @@ public partial class MainView : UserControl
         {
             return null;
         }
+    }
+
+    private static JsonArray BuildLeaveOut(IEnumerable<MeshItem> items)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in items.Where(m => m.CanRemove && !m.Variant && !m.Keep))
+        {
+            if (!string.IsNullOrWhiteSpace(m.Name))
+            {
+                names.Add(m.Name);
+                if (!m.Name.StartsWith("M_", StringComparison.OrdinalIgnoreCase))
+                    names.Add("M_" + m.Name);
+            }
+            if (!string.IsNullOrWhiteSpace(m.Material))
+            {
+                names.Add(m.Material);
+                if (!m.Material.StartsWith("M_", StringComparison.OrdinalIgnoreCase))
+                    names.Add("M_" + m.Material);
+            }
+        }
+        return ToJsonArray(names);
     }
 
     private static JsonArray ToJsonArray(IEnumerable<string> items)
