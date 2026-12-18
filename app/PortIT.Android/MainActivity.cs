@@ -3,6 +3,7 @@ using Android.Content;
 using Android.Content.PM;
 using Android.OS;
 using Android.Provider;
+using Android.Runtime;
 using Android.Views;
 using Avalonia;
 using Avalonia.Android;
@@ -13,7 +14,13 @@ namespace PortIT.Mobile;
     Label = "PortIT",
     Theme = "@style/Theme.AppCompat.NoActionBar",
     MainLauncher = true,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
+    ConfigurationChanges = ConfigChanges.Orientation
+        | ConfigChanges.ScreenSize
+        | ConfigChanges.SmallestScreenSize
+        | ConfigChanges.UiMode
+        | ConfigChanges.Keyboard
+        | ConfigChanges.KeyboardHidden
+        | ConfigChanges.Density)]
 public class MainActivity : AvaloniaMainActivity<App>
 {
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
@@ -31,6 +38,8 @@ public class MainActivity : AvaloniaMainActivity<App>
             WriteCrashLog("UnhandledException", e.ExceptionObject?.ToString() ?? "Unknown");
         TaskScheduler.UnobservedTaskException += (_, e) =>
             WriteCrashLog("UnobservedTaskException", e.Exception.ToString());
+        AndroidEnvironment.UnhandledExceptionRaiser += (_, e) =>
+            WriteCrashLog("AndroidUnhandled", e.Exception.ToString());
 
         RequestStorageAccess();
     }
@@ -40,7 +49,7 @@ public class MainActivity : AvaloniaMainActivity<App>
         try
         {
             string path = "/storage/emulated/0/Download/PortIT_crash_log.txt";
-            System.IO.File.AppendAllText(path, $"[{DateTime.Now:HH:mm:ss}] {kind}:{System.Environment.NewLine}{text}{System.Environment.NewLine}");
+            System.IO.File.AppendAllText(path, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {kind}:{System.Environment.NewLine}{text}{System.Environment.NewLine}{System.Environment.NewLine}");
         }
         catch { }
     }
